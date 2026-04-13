@@ -1,0 +1,12 @@
+# Local development: expose services on the host (no SSL).
+# Run without nginx: docker compose up auth db stirling-pdf
+services:
+  auth:
+    ports:
+      - "3000:3000"
+  stirling-pdf:
+    ports:
+      - "8080:8080"
+  db:
+    ports:
+      - "5432:5432"

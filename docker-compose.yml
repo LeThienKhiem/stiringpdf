@@ -1,0 +1,79 @@
+# SaaS stack: Stirling-PDF (internal), auth (Node), nginx (public edge)
+# Copy .env.example to .env and set secrets before `docker compose up`.
+
+networks:
+  saas-net:
+    name: saas-net
+    driver: bridge
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: stirling
+      POSTGRES_USER: stirling
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - saas-net
+
+  stirling-pdf:
+    image: frooodle/s-pdf:latest
+    container_name: stirling-pdf
+    restart: unless-stopped
+    networks:
+      - saas-net
+    volumes:
+      - ./configs:/configs:rw
+    # Listens on 8080 inside the container only — not published to the host.
+    environment:
+      SERVER_PORT: "8080"
+      DOCKER_ENABLE_SECURITY: "false"
+      SYSTEM_DEFAULTLOCALE: en-US
+      UI_APP_NAME: "PDF Tools"
+      SPRINGDOC_API_DOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
+      SYSTEM_GOOGLEVISIBILITY: "false"
+
+  auth:
+    image: node:22-alpine
+    container_name: saas-auth
+    working_dir: /app
+    restart: unless-stopped
+    networks:
+      - saas-net
+    env_file:
+      - .env
+    environment:
+      PORT: "3000"
+      STIRLING_PDF_URL: http://stirling-pdf:8080
+      POSTGRES_URL: postgresql://stirling:${POSTGRES_PASSWORD}@db:5432/stirling
+    volumes:
+      - ./auth:/app
+      - auth-node-modules:/app/node_modules
+    command: sh -c "npm install --omit=dev && exec node index.js"
+    depends_on:
+      - db
+      - stirling-pdf
+
+  nginx:
+    image: nginx:alpine
+    container_name: saas-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - saas-net
+    # Mount custom config + static site in Task 4, e.g.:
+    # volumes:
+    #   - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    #   - ./nginx/html:/usr/share/nginx/html:ro
+    depends_on:
+      - auth
+
+volumes:
+  auth-node-modules:
+  pgdata:
