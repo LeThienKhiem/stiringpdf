@@ -33,7 +33,7 @@ tauri-plugin-http = { version = "2.5.6", features = ["dangerous-settings"] }
 tauri-plugin-single-instance = { version = "2.3.7", features = ["deep-link"] }
 tauri-plugin-store = "2.4.2"
 tauri-plugin-opener = "2.5.3"
-tauri-plugin-deep-link = "2.4.6"
+tauri-plugin-deep-link = "2.4.8"
 tauri-plugin-notification = "2.3.3"
 tauri-plugin-window-state = "2.2.1"
 keyring = { version = "3.6.1", features = ["apple-native", "windows-native"] }
