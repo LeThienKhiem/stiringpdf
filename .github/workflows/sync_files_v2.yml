@@ -27,15 +27,21 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref_name || github.ref }}
   cancel-in-progress: true
 
+# PR creation needs write; forks without GH_APP_* secrets use GITHUB_TOKEN below.
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
+
+env:
+  # Opt into Node.js 24 for JS actions before the runner default flips (see GitHub changelog).
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   sync-files:
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@58077d3c7e43986b6b15fba718e8ea69e387dfcc # v2.15.1
+        uses: step-security/harden-runner@v2.17.0
         with:
           egress-policy: audit
 
@@ -43,12 +49,40 @@ jobs:
         with:
           persist-credentials: false
 
+      # Stirling-Tools uses a GitHub App (secrets GH_APP_ID + GH_APP_PRIVATE_KEY). Forks often omit these.
+      - name: Detect GitHub App configuration
+        id: auth
+        env:
+          APP_ID: ${{ secrets.GH_APP_ID }}
+        run: |
+          if [ -n "$APP_ID" ]; then
+            echo "mode=app" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup GitHub App Bot
-        id: setup-bot
+        id: setup-bot-app
+        if: steps.auth.outputs.mode == 'app'
         uses: ./.github/actions/setup-bot
         with:
           app-id: ${{ secrets.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+
+      - name: Resolve credentials for create-pull-request
+        id: pr-creds
+        env:
+          MODE: ${{ steps.auth.outputs.mode }}
+          APP_TOKEN: ${{ steps.setup-bot-app.outputs.token }}
+          APP_COMMITTER: ${{ steps.setup-bot-app.outputs.committer }}
+        run: |
+          if [ "$MODE" = "app" ]; then
+            echo "token=$APP_TOKEN" >> "$GITHUB_OUTPUT"
+            echo "committer=$APP_COMMITTER" >> "$GITHUB_OUTPUT"
+          else
+            echo "token=$GITHUB_TOKEN" >> "$GITHUB_OUTPUT"
+            echo "committer=github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
@@ -85,10 +119,10 @@ jobs:
         if: always()
         uses: peter-evans/create-pull-request@c0f553fe549906ede9cf27b5156039d195d2ece0 # v8.1.0
         with:
-          token: ${{ steps.setup-bot.outputs.token }}
+          token: ${{ steps.pr-creds.outputs.token }}
           commit-message: Update files
-          committer: ${{ steps.setup-bot.outputs.committer }}
-          author: ${{ steps.setup-bot.outputs.committer }}
+          committer: ${{ steps.pr-creds.outputs.committer }}
+          author: ${{ steps.pr-creds.outputs.committer }}
           signoff: true
           branch: sync_readme_v3
           base: main
@@ -121,7 +155,8 @@ jobs:
           draft: false
           delete-branch: true
           labels: github-actions
-          sign-commits: true
+          # Signed commits require a GitHub App installation token; GITHUB_TOKEN cannot sign.
+          sign-commits: ${{ steps.auth.outputs.mode == 'app' }}
           add-paths: |
             README.md
             frontend/public/locales/*/translation.toml

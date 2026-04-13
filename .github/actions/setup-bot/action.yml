@@ -22,7 +22,7 @@ runs:
   steps:
     - name: Generate a GitHub App Token
       id: generate-token
-      uses: actions/create-github-app-token@df432ceedc7162793a195dd1713ff69aefc7379e # v2.0.6
+      uses: actions/create-github-app-token@v3.1.1
       with:
         app-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.private-key }}
